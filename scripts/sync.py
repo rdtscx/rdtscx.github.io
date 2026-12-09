@@ -91,7 +91,14 @@ def _verkey(tag):
 
 
 def releases_for(repo):
-    data, _ = get_json(API + '/repos/%s/%s/releases?per_page=100' % (OWNER, repo))
+    # 分页拉全量：单个仓库版本超过 100 个时，只取第一页会把版本数量算少
+    data, url = [], API + '/repos/%s/%s/releases?per_page=100' % (OWNER, repo)
+    while url:
+        page, link = get_json(url)
+        if not page:
+            break
+        data.extend(page)
+        url = _next_link(link)
     if not data:
         return []
     out = []
