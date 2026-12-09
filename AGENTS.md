@@ -42,6 +42,8 @@
 
 ### 3.4 下载来源（硬性要求）
 
+- 上游每个正式 Release 的**全部可下载资产**（apk / ipa / hap / aab / zip / dmg / exe / deb / rpm / 校验清单等）都必须镜像到本仓库 Releases，只增不删；上游删除后本地仍可下载。仅 `build-metadata*.json`、`SHA256SUMS*`、`appcast*.xml`、`*.md` 这类纯 CI 元数据可不入库。
+- 页面下载区只展示用户可安装的包（`.apk`、`.zip`、`.dmg`、`.exe`、`.deb`、`.rpm`、`.ipa`、`.hap`、`.AppImage`），`.aab`、校验清单与元数据不上页面。
 - 安装包必须**先镜像到用户自有仓库**（`rdtscx/<repo>` 的 Releases），页面内所有下载地址只能指向 `github.com/rdtscx/...`。
 - **禁止**任何形式的上游直链（`github.com/<upstream>/...`、F-Droid、Jenkins、Google Play 等第三方链接）。
 - 上游仓库被删除、改名、转为私有，本站下载都必须依然可用。
