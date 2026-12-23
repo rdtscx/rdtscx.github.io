@@ -18,6 +18,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.request
 import urllib.error
 
@@ -52,14 +53,24 @@ def _next_link(link):
     return m.group(1) if m else None
 
 
-def get_json(url):
+def get_json(url, retries=3):
+    """GitHub API 偶发 5xx / 429 时重试，避免一次抖动就让某个仓库的数据整项消失。"""
     req = urllib.request.Request(url, headers=_headers())
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return json.load(r), r.headers.get('Link')
-    except urllib.error.HTTPError as e:
-        print('  ! HTTP %s %s' % (e.code, url), file=sys.stderr)
-        return None, None
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.load(r), r.headers.get('Link')
+        except urllib.error.HTTPError as e:
+            if e.code < 500 and e.code != 429:
+                print('  ! HTTP %s %s' % (e.code, url), file=sys.stderr)
+                return None, None
+            print('  ! HTTP %s %s（重试 %d/%d）' % (e.code, url, attempt + 1, retries), file=sys.stderr)
+        except (urllib.error.URLError, OSError) as e:
+            print('  ! 请求异常 %s %s（重试 %d/%d）' % (e, url, attempt + 1, retries), file=sys.stderr)
+        if attempt < retries - 1:
+            time.sleep(1.5 * (attempt + 1))
+    print('  ! 请求失败，已重试 %d 次：%s' % (retries, url), file=sys.stderr)
+    return None, None
 
 
 def list_repos():
@@ -131,17 +142,36 @@ def load_manifest():
     return sites or []
 
 
+def read_appinfo():
+    """读取当前页面里的 APPINFO，供接口失败时兜底，防止版本数据倒退。"""
+    try:
+        with open(INDEX, encoding='utf-8') as f:
+            m = re.search(r'^const APPINFO = (.*);\s*$', f.read(), re.M)
+        if m:
+            data = json.loads(m.group(1))
+            if isinstance(data, dict):
+                return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
 def build():
     print('拉取账号仓库…')
     repos = list_repos()
     print('  共 %d 个公开仓库' % len(repos))
 
     pages = {}
+    old = read_appinfo()
     for r in repos:
         rs = releases_for(r['name'])
         if rs:
             pages[r['name']] = {'count': len(rs), 'latest': rs[0]['tag']}
             print('  %-28s %d 个版本 → 映射页页尾下载区' % (r['name'], len(rs)))
+        elif r['name'] in old:
+            # 接口失败但页面已有该仓库数据：沿用上次结果，不把「软件」标记抹掉
+            pages[r['name']] = old[r['name']]
+            print('  %-28s 接口失败，沿用页面已有数据' % r['name'], file=sys.stderr)
 
     snap = [{
         'name': r['name'],
